@@ -1,0 +1,122 @@
+Here is a much simpler **AWS Console** version of **Experiment 1 (S3 + AWS Step Functions orchestrating two Lambda functions)**—no extra calculations or custom IAM JSON policies needed.
+
+### 1. Create an S3 Bucket
+
+1. Go to **S3 → Create bucket**.
+2. Enter a bucket name like `stepfn-demo-1bg25cs415` and click **Create bucket**.
+
+### 2. Create Two Simple Lambda Functions
+
+1. Go to **Lambda → Create function → Author from scratch** (`Python 3.12`), name it **`fn-step-one`**, and click **Create function**.
+* Paste this code and click **Deploy**:
+```python
+def lambda_handler(event, context):
+    name = event.get("name", "Student")
+    return {"greeting": f"Hello {name}", "bucket": event["bucket"]}
+
+```
+
+
+
+
+2. Create a second Lambda function named **`fn-step-two`** (`Python 3.12`) and click **Create function**.
+* Paste this code and click **Deploy**:
+```python
+import json
+import boto3
+
+s3 = boto3.client("s3")
+
+def lambda_handler(event, context):
+    msg = f"{event['greeting']} from Step Functions"
+    s3.put_object(
+        Bucket=event["bucket"],
+        Key="hello.txt",
+        Body=msg.encode("utf-8")
+    )
+    return {"saved": f"s3://{event['bucket']}/hello.txt", "message": msg}
+
+```
+
+
+
+
+3. *(If `fn-step-two` gets an S3 `AccessDenied` error when run)*: Open **IAM → Roles**, find the role created for `fn-step-two`, and attach **`AmazonS3FullAccess`**.
+
+### 3. Create & Run the Step Functions Workflow
+
+1. Go to **Step Functions → State machines → Create state machine**.
+2. Switch to **Code** view, paste the workflow below, and replace `<ARN_1>` and `<ARN_2>` with the Function ARNs of `fn-step-one` and `fn-step-two`:
+```json
+{
+  "StartAt": "StepOne",
+  "States": {
+    "StepOne": {
+      "Type": "Task",
+      "Resource": "<ARN_1>",
+      "Next": "StepTwo"
+    },
+    "StepTwo": {
+      "Type": "Task",
+      "Resource": "<ARN_2>",
+      "End": true
+    }
+  }
+}
+
+```
+
+
+3. Click **Next**, choose **Create new role** (or existing lab role), name it `simple-s3-pipeline`, and click **Create state machine**.
+4. Click **Start execution**, pass this input (using your bucket name):
+```json
+{
+  "name": "Suhruth",
+  "bucket": "stepfn-demo-1bg25cs415"
+}
+
+```
+
+
+5. Click **Start execution**—once both steps turn **green (Succeeded)**, check your **S3 bucket** to see `hello.txt` created.
+
+Ready for **Experiment 2 (EC2 + SSH)** next?
+
+
+-----------------------------------------------
+
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+
+# Clone
+git clone https://github.com/USERNAME/lab-repo.git
+cd lab-repo
+
+# Commit and push
+echo "version 1" > app.txt
+git add app.txt
+git commit -m "Add app file"
+git push origin main
+
+# Fetch and pull (first edit README on GitHub)
+git fetch origin
+git status
+git pull origin main
+
+# Checkout a new branch
+git checkout -b feature
+echo "new feature" >> app.txt
+git commit -am "Add feature"
+git push origin feature
+git checkout main
+
+# Reset (undo the last commit)
+echo "mistake" >> app.txt
+git commit -am "Wrong commit"
+git log --oneline
+git reset --hard HEAD~1
+git log --oneline
+
+# Delete the branch locally and remotely
+git branch -D feature
+git push origin --delete feature
